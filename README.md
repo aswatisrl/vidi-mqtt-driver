@@ -16,7 +16,6 @@ MQTT (Message Queuing Telemetry Transport) is a lightweight, publish-subscribe-b
 - [First launch](docs/first-launch.md)
 - [MQTT Integration](docs/mqtt-integration.md)
 - [REST API](docs/rest-api.md)
-- [Licensing](docs/licensing.md)
 
 ### Device families
 - [VIDI Transmitter](docs/vidi-transmitter.md)
