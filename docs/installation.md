@@ -105,8 +105,8 @@ vernemq:
   ...
   environment:
     ...
-    - DOCKER_VERNEMQ_USER_apiserver=password1
-    - DOCKER_VERNEMQ_USER_gateway=password2
+    - DOCKER_VERNEMQ_USER_api-server=password1
+    - DOCKER_VERNEMQ_USER_coap-gateway=password2
     - DOCKER_VERNEMQ_USER_appuser=password3
 ```
 ⚠️ If the password contains a `=` character, make sure to enclose it in double quotes.
@@ -114,7 +114,7 @@ vernemq:
 ##### Restricting the access to the topics (ACL)
 By default, every client of the broker can publish and subscribe to all the topics. Optionally, you can assign different permissions to each user, for example to let an application receive the data without being able to send downlinks.
 
-The rules are in the file `vernemq_acl/vmq.acl`, which contains the users `apiserver` and `gateway`, needed by the driver, and `appuser`, an example for your application. To enable them, in the *vernemq* service:
+The rules are in the file `vernemq_acl/vmq.acl`, which contains the users `api-server` and `coap-gateway`, needed by the driver, and `appuser`, an example for your application. To enable them, in the *vernemq* service:
 - uncomment the lines of the `vernemq_acl` volume, of the ACL file and of the users, and set the passwords
 - set `DOCKER_VERNEMQ_ALLOW_ANONYMOUS=off`, otherwise the passwords are not checked and the rules give no protection
 
