@@ -18,6 +18,16 @@ The default uplink topic can be modified:
 
 Note: it is not necessary to restart the driver, the modification will take effect within 10 minutes
 
+### Separating the devices by application
+To let a client receive only its own devices, assign them to an application and add the placeholder *{{app_id}}* to the topic:
+`application/COAP/{{app_id}}/device/{{serial}}/uplink`
+
+The placeholder is replaced with the **numeric ID** of the application, not with its name. For example, if the application *pumps* has ID 7, its devices publish on `application/COAP/7/device/{{serial}}/uplink` and the client subscribes to `application/COAP/7/device/+/uplink`.
+
+For the devices that do not belong to any application the segment is removed: their topic is `application/COAP/device/{{serial}}/uplink`.
+
+⚠️ Adding *{{app_id}}* to an existing installation changes the topic of all the devices already assigned to an application: update the clients that receive them.
+
 ## Using an external broker
 The driver comes with a built-in MQTT broker (VerneMQ) which runs as a Docker container. By default, the driver publishes the device data on the built-in broker.
 
@@ -160,7 +170,7 @@ The HTTP callback is called once, without retries: if the client is not reachabl
 ### Using MQTT
 Applications already connected to the broker can schedule downlinks by publishing on it, and receive the status of each command as MQTT events, without exposing an HTTP endpoint for the callback. Requests and events use the broker the uplinks are published on (the built-in broker, or the external broker configured in Integrations → MQTT).
 
-The MQTT interface is disabled by default: whoever can publish on the downlink topic can send commands to the devices. Enable it only after restricting, in the broker ACL, the publish permission on the downlink topic to the applications allowed to command the devices.
+The MQTT interface is disabled by default: whoever can publish on the downlink topic can send commands to the devices. Enable it only after restricting, in the broker ACL, the publish permission on the downlink topic to the applications allowed to command the devices. The ACL is effective only if the anonymous login of the broker is disabled, see [Restricting the access to the topics](installation.md#restricting-the-access-to-the-topics-acl).
 
 | Setting | Default | Description |
 | ------- | ------- | ----------- |
@@ -169,6 +179,13 @@ The MQTT interface is disabled by default: whoever can publish on the downlink t
 | `mqtt_topic_downlink_status` | `application/COAP/device/{{serial}}/downlink/status` | Topic of the status events |
 
 The settings are read from the `settings` table, every 10 minutes or immediately when changed through the API (`PUT /api/settings`). In databases installed before version 2.4.0 the missing rows are created, with the default values, at the first startup of the new version.
+
+With `{{app_id}}` in the downlink topics, a request is accepted only on the topic of the application the device belongs to; otherwise it is rejected with status `1` (*Device not found*). In this way the broker ACL can restrict each client to its own application. Set both downlink topics with the same structure as the uplink topic: changing the uplink topic does not change them.
+
+The log of the API Server shows whether the interface is active:
+
+- enabled: `Subscribed to downlink topic application/COAP/device/+/downlink with QoS 1`
+- disabled: `MQTT downlink disabled (mqtt_downlink_enabled = 0)`. Requests published in this state are ignored, without any other log line.
 
 #### Request
 Publish on the downlink topic of the device (QoS 1 recommended) the same `command` object of the REST API, without `callback`:
@@ -206,12 +223,14 @@ For every command with an `id`, scheduled via MQTT or REST API, the driver publi
 | status | When | Additional fields |
 | ------ | ---- | ----------------- |
 | `0` | MQTT request accepted and queued (REST requests get this information in the HTTP response) | `expected_delivery`, `expires_at` (with `ttl`) |
-| `1` | Request rejected (invalid payload, unknown device), command expired or replaced by a newer downlink setting the same parameters | `error`: the reason |
+| `1` | Request rejected (invalid payload, unknown device), command expired, replaced by a newer downlink setting the same parameters, or canceled by a user (web interface or REST API) | `error`: the reason |
 | `2` | Command sent to the device, waiting for the acknowledgement | |
 | `3` | Command acknowledged by the device | |
 | `4` | Command not accepted by the device | |
 
 A command sent to the device (status `2`) whose acknowledgement never arrives keeps that status: the client decides how long to wait. A request without a valid `id` gets no event, since it could not be correlated.
+
+The `id` must be unique for each command. With QoS 1 the broker can deliver the same request twice: while the command is still pending, the second copy takes the place of the first one without a status `1` event, and status `0` is published again.
 
 ## Notes about transmission scheme
 When a device is activated, the security context is not established yet. For this reason, the device first connects to the network (NB-IoT or LTE-M) and executes the JOIN to the CoAP server.
