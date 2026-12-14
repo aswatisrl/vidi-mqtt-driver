@@ -21,6 +21,7 @@ services:
     restart: always
     volumes:
       - ./lua_scripts:/vernemq/share/lua/custom:ro,z
+#      - ./vernemq_acl:/vernemq/share/acl:ro,z
     ports:
       - 1883:1883
       - 8888:8888
@@ -32,6 +33,11 @@ services:
       - DOCKER_VERNEMQ_LISTENER__HTTP__HTTP_PUB__HTTP_MODULES__VMQ_HTTP_PUB__MQTT_AUTH__PASSWORD=rest
       - DOCKER_VERNEMQ_LISTENER__HTTP__HTTP_PUB__HTTP_MODULES__VMQ_HTTP_PUB__MQTT_AUTH__CLIENT_ID=rest
 #     - DOCKER_VERNEMQ_VMQ_DIVERSITY__TRANSFORMER__FILE=/vernemq/share/lua/custom/splitter.lua
+# Users and access rules: see "Service vernemq" in docs/installation.md before enabling them
+#      - DOCKER_VERNEMQ_VMQ_ACL__ACL_FILE=/vernemq/share/acl/vmq.acl
+#      - DOCKER_VERNEMQ_USER_API-SERVER=<MQTT_APISERVER_PASSWORD>
+#      - DOCKER_VERNEMQ_USER_COAP-GATEWAY=<MQTT_GATEWAY_PASSWORD>
+#      - DOCKER_VERNEMQ_USER_APPUSER=<MQTT_APPUSER_PASSWORD>
 
   redis:
     image: redis:latest
