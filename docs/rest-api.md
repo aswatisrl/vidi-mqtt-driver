@@ -111,7 +111,7 @@ Response:
 }
 ```
 
-The `data` field contains the JSON payload for the device, as a string. The available fields depend on the device family, see for example [VIDI Transmitter](vidi-transmitter.md). For the downlink states, the optional `ttl` and the status notifications sent to the `callback` URL, see [Scheduling downlinks](mqtt-integration.md#scheduling-downlinks).
+The `data` field contains the JSON payload for the device, as a string. The available fields depend on the device family, see for example [VIDI Transmitter](vidi-transmitter.md). For the downlink states, the optional `ttl` (up to 86400 seconds) and the status notifications sent to the `callback` URL, see [Scheduling downlinks](mqtt-integration.md#scheduling-downlinks). Downlinks can also be scheduled, and their status followed, over MQTT: see [Using MQTT](mqtt-integration.md#using-mqtt).
 
 ## Errors
 | Status | Meaning |
