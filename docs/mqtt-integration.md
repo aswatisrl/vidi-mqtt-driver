@@ -75,10 +75,10 @@ The JSON contains the following fields:
 | 30 | VIDI Level | VIDI Level with submersible probe |
 | 31 | VIDI Transmitter | VIDI Leak |
 | 32 | VIDI Positioner | VIDI Positioner 2.0 |
-| 33 | VIDI Positioner | VIDI Positioner (Hydrant Guard) |
+| 33 | VIDI Positioner | VIDI Positoiner (Hydrant Guard) |
 
 ## Scheduling downlinks
-Downlinks are used to send commands and configurations to the device. Downlinks can be scheduled in two ways: via web interface or programmatically, using the REST APIs.
+Downlinks are used to send commands and configurations to the device. Downlinks can be scheduled via web interface or programmatically, using the REST APIs or MQTT.
 ️️
 ⚠️ Given the nature of the devices, the dispatch of the command is not immediate. The commands are put in a queue by the driver and they will be sent to the device inside the response to the next transmission.
 
@@ -125,7 +125,7 @@ See [REST API](rest-api.md) for the base URL, how to obtain a token and an examp
 
 ⚠️ Note: each endpoint requires a Bearer token. Clients must include the header: `Authorization: Bearer <token>`. The token needs the *Can send downlink* permission
 
-Commands that make sense only if executed right away (for example switching a pump on) can be scheduled with an optional `ttl` field, in seconds (from 1 to 3600), inside the `command` object. If the command has not been sent to the device within that time it expires: at the expiration time it is removed from the queue and the client is notified with status `1` (*Canceled*, see [Downlink states](#downlink-states)). The expiration time is computed by the driver when the request is received and is returned in the `expires_at` field of the response. Without `ttl` the command never expires.
+Commands that make sense only if executed right away (for example switching a pump on) can be scheduled with an optional `ttl` field, in seconds (from 1 to 86400, i.e. 24 hours), inside the `command` object. If the command has not been sent to the device within that time it expires: at the expiration time it is removed from the queue and the client is notified with status `1` (*Canceled*, see [Downlink states](#downlink-states)). The expiration time is computed by the driver when the request is received and is returned in the `expires_at` field of the response. Without `ttl` the command never expires.
 
 ```json
 {
@@ -154,6 +154,64 @@ Example:
 	"timestamp": 1757077169
 }
 ```
+
+The HTTP callback is called once, without retries: if the client is not reachable at that moment, the notification is lost. Clients that need every status change should also use the [MQTT status events](#command-status-events).
+
+### Using MQTT
+Applications already connected to the broker can schedule downlinks by publishing on it, and receive the status of each command as MQTT events, without exposing an HTTP endpoint for the callback. Requests and events use the broker the uplinks are published on (the built-in broker, or the external broker configured in Integrations → MQTT).
+
+The MQTT interface is disabled by default: whoever can publish on the downlink topic can send commands to the devices. Enable it only after restricting, in the broker ACL, the publish permission on the downlink topic to the applications allowed to command the devices.
+
+| Setting | Default | Description |
+| ------- | ------- | ----------- |
+| `mqtt_downlink_enabled` | `0` | `1` enables the downlink requests and the status events over MQTT |
+| `mqtt_topic_downlink` | `application/COAP/device/{{serial}}/downlink` | Topic of the requests. Placeholders as for the uplink topic: `{{serial}}` (required), `{{app_id}}`, `{{hw_type}}` |
+| `mqtt_topic_downlink_status` | `application/COAP/device/{{serial}}/downlink/status` | Topic of the status events |
+
+The settings are read from the `settings` table, every 10 minutes or immediately when changed through the API (`PUT /api/settings`). In databases installed before version 2.4.0 the missing rows are created, with the default values, at the first startup of the new version.
+
+#### Request
+Publish on the downlink topic of the device (QoS 1 recommended) the same `command` object of the REST API, without `callback`:
+
+```json
+{
+	"id": "0219dfb3-00a8-40e6-90ea-1f83e807e885",
+	"data": {"pump": 1},
+	"ttl": 120
+}
+```
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| id | string or number | Required: client-defined identifier, reported in every status event of the command |
+| data | object or string | Required: the JSON payload for the device, as an object or as a JSON string |
+| ttl | number | Optional, seconds (1 to 86400): see `ttl` in [Using API](#using-api) |
+
+The driver keeps a persistent session on the broker: requests published while it is not running are processed when it starts again.
+
+#### Command status events
+For every command with an `id`, scheduled via MQTT or REST API, the driver publishes the status changes on the status topic of the device:
+
+```json
+{
+	"command_id": "0219dfb3-00a8-40e6-90ea-1f83e807e885",
+	"serial": "A0000001",
+	"status": 0,
+	"timestamp": 1757077169,
+	"expected_delivery": "2026-11-24T10:01:00+01:00",
+	"expires_at": "2026-11-24T10:02:00+01:00"
+}
+```
+
+| status | When | Additional fields |
+| ------ | ---- | ----------------- |
+| `0` | MQTT request accepted and queued (REST requests get this information in the HTTP response) | `expected_delivery`, `expires_at` (with `ttl`) |
+| `1` | Request rejected (invalid payload, unknown device), command expired or replaced by a newer downlink setting the same parameters | `error`: the reason |
+| `2` | Command sent to the device, waiting for the acknowledgement | |
+| `3` | Command acknowledged by the device | |
+| `4` | Command not accepted by the device | |
+
+A command sent to the device (status `2`) whose acknowledgement never arrives keeps that status: the client decides how long to wait. A request without a valid `id` gets no event, since it could not be correlated.
 
 ## Notes about transmission scheme
 When a device is activated, the security context is not established yet. For this reason, the device first connects to the network (NB-IoT or LTE-M) and executes the JOIN to the CoAP server.
