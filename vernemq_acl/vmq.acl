@@ -6,11 +6,11 @@
 #   and a client can use the name of any user.
 
 # API Server
-user apiserver
+user api-server
 topic #
 
 # CoAP Gateway
-user gateway
+user coap-gateway
 topic write uplink/+
 topic write health
 topic read downlink/+
