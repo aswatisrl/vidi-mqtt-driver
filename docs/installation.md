@@ -105,11 +105,42 @@ vernemq:
   ...
   environment:
     ...
-    - DOCKER_VERNEMQ_USER_apiserveruser=password1
-    - DOCKER_VERNEMQ_USER_gatewayuser=password2
+    - DOCKER_VERNEMQ_USER_apiserver=password1
+    - DOCKER_VERNEMQ_USER_gateway=password2
     - DOCKER_VERNEMQ_USER_appuser=password3
 ```
 ⚠️ If the password contains a `=` character, make sure to enclose it in double quotes.
+
+##### Restricting the access to the topics (ACL)
+This configuration is optional. By default the anonymous login is enabled and no access rule is applied: every client of the broker can publish and subscribe to all the topics, including the ones used internally by the driver. You can restrict the access at any time, also after the installation.
+
+The file `vernemq_acl/vmq.acl` contains the access rules for the following users. It has no effect until you enable it in the compose file, as described below.
+
+| User | Permissions |
+| ---- | ----------- |
+| `apiserver` | All the topics |
+| `gateway` | Only the internal topics used by the CoAP Gateway |
+| `appuser` | Example of a user for your application: it receives the data of all the devices and cannot send downlinks |
+
+Use the username you prefer (in lowercase) for your application, both in `vmq.acl` and in the compose file. If you have more than one application, create a user for each one by repeating its section in `vmq.acl`. Several clients can share the same user, as long as each one has its own client ID.
+
+If your application schedules [downlinks over MQTT](mqtt-integration.md#using-mqtt), it also needs the permission to publish on the downlink topic. The file contains the lines to enable, for all the devices or only for the devices of one application (see [Separating the devices by application](mqtt-integration.md#separating-the-devices-by-application)).
+
+If you changed the default MQTT topics, update the rules accordingly.
+
+⚠️ The rules protect the devices only if the anonymous login is disabled: otherwise the broker does not check the passwords, and a client can connect with the name of any user.
+
+On a new installation, with no clients connected yet, only steps 3, 4 and 5 are needed, and they can be done together before the first start. On a running installation, proceed in this order to avoid disconnecting the clients:
+
+1. List the connected clients: `docker exec vernemq vmq-admin session show --client_id --user --peer_host --is_online --limit=10000`. The clients with `is_online` *true* and `user` *null* are connected without a username. For the clients that are not connected (`is_online` *false*) the user is always *null*.
+2. Update the CoAP Gateway: up to version 1.5.6 it does not send the credentials to the broker, and it cannot connect when the anonymous login is disabled.
+3. Set username and password in `api-server`, `coap-gateway` and in all the other clients. While the anonymous login is enabled, the passwords are not checked.
+4. In the *vernemq* service, uncomment the lines of the `vernemq_acl` volume, of the ACL file and of the users, and set the passwords. Leave `DOCKER_VERNEMQ_ALLOW_ANONYMOUS=on` and run `docker compose up -d`. The rules are already applied, so a client using a topic not allowed shows up now. For example, the user `appuser` cannot subscribe to `#`, only to topics under `application/COAP/`.
+5. Set `DOCKER_VERNEMQ_ALLOW_ANONYMOUS=off` and run `docker compose up -d`. The clients rejected by the broker are listed, with client ID and IP address, by `docker compose logs vernemq | grep "can't authenticate client"`. To go back, set the value to `on`.
+
+⚠️ Do not use `docker compose down` in these steps: the messages waiting for the disconnected clients would be lost.
+
+The changes to `vmq.acl` are applied within 10 seconds, without restarting the broker. Subscriptions that are already active are not revoked. The file must have LF line endings.
 
 #### Service `api-server`
 - Replace `<MYSQL_USER_PASSWORD>` with the password specified in the *mysql* service.
@@ -151,7 +182,7 @@ Example:
 
   The API Server starts anyway: check the log after the first start with `docker compose logs api-server`.
 
-  At startup, if the application cannot reach the license server, it will stop immediately. During the daily validation of the license, if the software cannot contact the license server (for example, due to network issues), it will keep using the last valid token. If the problem persists and the license cannot be validated before the token expires (7 days) the software will stop working.
+  At startup, if the application cannot reach the license server, it keeps using the last valid token. If there is no valid token (for example on the first startup), it stops after 60 seconds. During the daily validation of the license, if the software cannot contact the license server (for example, due to network issues), it will keep using the last valid token. If the problem persists and the license cannot be validated before the token expires (7 days) the software will stop working.
 
 
 #### Service `coap-monitor`
@@ -160,7 +191,7 @@ Example:
 - For `FIRMWARE_REPO`, the same rules described above for the `api-server` service apply
 
 #### Service `coap-gateway`
-In case you disabled the anonymous login in the service *vernemq*, populate the `MQTT_USERNAME` and `MQTT_PASSWORD` environment variables with the username and password you specified above.
+In case you disabled the anonymous login in the service *vernemq*, populate the `MQTT_USERNAME` and `MQTT_PASSWORD` environment variables with the username and password you specified above. This requires a CoAP Gateway version later than 1.5.6: the previous versions ignore the two variables.
 
 ### Next steps
 Once the configuration is complete, continue with [First launch](first-launch.md) to start the driver for the first time.
