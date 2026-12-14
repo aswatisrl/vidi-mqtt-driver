@@ -1,0 +1,33 @@
+# Access rules of the VerneMQ broker. VerneMQ reads this file again every 10 seconds.
+#
+# - Keep LF line endings: with CRLF the rules do not match.
+# - Do not add "topic" lines before the first "user" line: they would apply to every client.
+# - The rules are effective only with DOCKER_VERNEMQ_ALLOW_ANONYMOUS=off: otherwise the passwords are not checked
+#   and a client can use the name of any user.
+
+# API Server
+user apiserver
+topic #
+
+# CoAP Gateway
+user gateway
+topic write uplink/+
+topic write health
+topic read downlink/+
+topic read removecontext
+topic read notify/+
+
+# Your application: receives the data of all the devices.
+# Use the username you prefer (in lowercase), and repeat this section for each application.
+user appuser
+topic read application/COAP/#
+
+# To let the application send downlinks to all the devices, remove the # from the next two lines:
+#topic write application/COAP/device/+/downlink
+#topic write application/COAP/+/device/+/downlink
+
+# To limit it to the devices of one application, replace all the "topic" lines of the user with the following ones,
+# where 7 is the numeric ID of the application in the driver:
+#topic read application/COAP/7/device/+/uplink
+#topic read application/COAP/7/device/+/downlink/status
+#topic write application/COAP/7/device/+/downlink
